@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "OmniFlow Local PostgreSQL Cluster",
+      "Group": "OmniFlow Development",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "omniflow_auth",
+      "Username": "omniflow",
+      "SSLMode": "prefer"
+    }
+  }
+}
