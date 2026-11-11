@@ -51,12 +51,12 @@
 - *(Minggu): 🏖️ LIBUR*
 
 ### Minggu 4: Auth Testing, Event Publishing & Integrasi Gateway
-- **day-19 (Senin):** Integrasi RabbitMQ producer di `auth-service` (Event: `user.registered`, `tenant.created`).
-- **day-20 (Selasa):** Unit testing untuk handler dan service layer `auth-service`.
-- **day-21 (Rabu):** Integration test untuk auth lifecycle & token rotation.
-- **day-22 (Kamis):** Sambungkan routing `auth-service` ke `gateway-service` dan uji end-to-end.
-- **day-23 (Jumat):** Pembuatan dokumentasi OpenAPI / Swagger `auth-service`.
-- **day-24 (Sabtu):** Dockerfile multi-stage build untuk `gateway-service` dan `auth-service`.
+- **day-19 (Senin):** Integrasi RabbitMQ producer di `auth-service` (Event: `user.registered`, `tenant.created`). ✅
+- **day-20 (Selasa):** Unit testing untuk handler dan service layer `auth-service`. ✅
+- **day-21 (Rabu):** Integration test untuk auth lifecycle & token rotation. ✅
+- **day-22 (Kamis):** Sambungkan routing `auth-service` ke `gateway-service` dan uji end-to-end. ✅
+- **day-23 (Jumat):** Pembuatan dokumentasi OpenAPI / Swagger `auth-service`. ✅
+- **day-24 (Sabtu):** Dockerfile multi-stage build untuk `gateway-service` dan `auth-service`. ✅
 - *(Minggu): 🏖️ LIBUR*
 
 ---
