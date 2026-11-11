@@ -73,12 +73,12 @@
 - *(Minggu): 🏖️ LIBUR*
 
 ### Minggu 6: Inventory Concurrency & Event Handling (Part 2)
-- **day-31 (Senin):** Implementasi Distributed Lock (Redis Redlock) untuk mencegah race condition pada pengurangan stok.
-- **day-32 (Selasa):** Endpoint Atomic Stock Deduction & Stock Reservation (Hold sementara saat proses checkout).
-- **day-33 (Rabu):** Integrasi Event Consumer di Inventory: Mendengarkan event pembatalan order untuk auto-release stock.
-- **day-34 (Kamis):** Unit testing concurrency (simulasi 100 concurrent requests ke 1 sisa stok).
-- **day-35 (Jumat):** OpenAPI docs & unit test domain logic `inventory-service`.
-- **day-36 (Sabtu):** Dockerfile build & integrasi routing `inventory-service` ke API Gateway.
+- **day-31 (Senin):** Implementasi Distributed Lock (Redis Redlock) untuk mencegah race condition pada pengurangan stok. ✅
+- **day-32 (Selasa):** Endpoint Atomic Stock Deduction & Stock Reservation (Hold sementara saat proses checkout). ✅
+- **day-33 (Rabu):** Integrasi Event Consumer di Inventory: Mendengarkan event pembatalan order untuk auto-release stock. ✅
+- **day-34 (Kamis):** Unit testing concurrency (simulasi 100 concurrent requests ke 1 sisa stok). ✅
+- **day-35 (Jumat):** OpenAPI docs & unit test domain logic `inventory-service`. ✅
+- **day-36 (Sabtu):** Dockerfile build & integrasi routing `inventory-service` ke API Gateway. ✅
 - *(Minggu): 🏖️ LIBUR*
 
 ### Minggu 7: Order Service & SAGA Pattern (Choreography)
