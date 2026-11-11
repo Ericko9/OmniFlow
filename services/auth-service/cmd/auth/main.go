@@ -37,7 +37,8 @@ func main() {
 	log.Info("database migrations verified", "count", len(applied))
 
 	repo := repository.NewMemoryAuthRepository()
-	authSvc := service.NewAuthService(cfg, repo)
+	sessions := repository.NewMemorySessionStore()
+	authSvc := service.NewAuthService(cfg, repo, sessions)
 	authHandler := handler.NewAuthHandler(authSvc)
 
 	mux := http.NewServeMux()

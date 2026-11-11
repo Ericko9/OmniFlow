@@ -25,6 +25,7 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 // RegisterRoutes mendaftarkan route autentikasi ke http.ServeMux.
 func (h *AuthHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/register", h.HandleRegisterTenant)
+	mux.HandleFunc("POST /api/v1/auth/login", h.HandleLogin)
 }
 
 // HandleRegisterTenant menangani pendaftaran organisasi/toko baru beserta user Owner.
@@ -56,4 +57,35 @@ func (h *AuthHandler) HandleRegisterTenant(w http.ResponseWriter, r *http.Reques
 
 	resp := commondto.NewSuccessResponse("Organisasi dan akun Owner berhasil didaftarkan", out, reqID)
 	_ = commondto.WriteJSON(w, http.StatusCreated, resp)
+}
+
+// HandleLogin menangani autentikasi user dan penerbitan Dual-Token JWT.
+func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+
+	var input service.LoginInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		errResp := commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON request tidak valid", nil, reqID)
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, errResp)
+		return
+	}
+
+	out, err := h.svc.Login(r.Context(), input)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidCredentials):
+			errResp := commondto.NewErrorResponse(commondto.ErrCodeUnauthorized, "Email atau password tidak sesuai", nil, reqID)
+			_ = commondto.WriteJSON(w, http.StatusUnauthorized, errResp)
+		case errors.Is(err, service.ErrAccountInactive):
+			errResp := commondto.NewErrorResponse(commondto.ErrCodeForbidden, "Akun pengguna sedang dinonaktifkan", nil, reqID)
+			_ = commondto.WriteJSON(w, http.StatusForbidden, errResp)
+		default:
+			errResp := commondto.NewErrorResponse(commondto.ErrCodeInternalServer, "Gagal memproses autentikasi", nil, reqID)
+			_ = commondto.WriteJSON(w, http.StatusInternalServerError, errResp)
+		}
+		return
+	}
+
+	resp := commondto.NewSuccessResponse("Login berhasil", out, reqID)
+	_ = commondto.WriteJSON(w, http.StatusOK, resp)
 }
