@@ -13,6 +13,11 @@ import subprocess
 import sys
 
 TRACKING_FILE = ".github/release_tracker.json"
+PROTECTED_FILES = [
+    ".github/release_tracker.json",
+    ".github/workflows/daily-release.yml",
+    "scripts/drip_release.py",
+]
 
 
 def run_cmd(cmd, check=False):
@@ -55,6 +60,11 @@ def get_day_commits(day_num, target_branch):
     return []
 
 
+def restore_protected_files():
+    for pf in PROTECTED_FILES:
+        run_cmd(f"git checkout main -- {pf} 2>/dev/null || true")
+
+
 def main():
     tracker = load_tracker()
     day_num = tracker.get("current_day", 1)
@@ -83,23 +93,18 @@ def main():
             _, msg, _ = run_cmd(f"git log -1 --format=%B {sha}")
             cp_code, _, _ = run_cmd(f"git cherry-pick --no-commit {sha}")
             if cp_code != 0:
-                # Fallback conflict resolution: ambil versi dari commit target kecuali release_tracker.json
                 run_cmd("git checkout --theirs .")
-                run_cmd(f"git checkout HEAD -- {TRACKING_FILE}")
-                run_cmd("git add -A")
-            else:
-                run_cmd(f"git checkout HEAD -- {TRACKING_FILE} 2>/dev/null || true")
-                run_cmd("git add -A")
+            restore_protected_files()
+            run_cmd("git add -A")
 
-            # Commit ulang dengan timestamp hari ini (--reset-author)
             msg_escaped = msg.replace('"', '\\"')
-            run_cmd(f'git commit --allow-empty --reset-author -m "{msg_escaped}"', check=True)
+            run_cmd(f'git commit --allow-empty -m "{msg_escaped}"', check=True)
     else:
         run_cmd(f"git merge {target_branch} --no-commit -X theirs")
-        run_cmd(f"git checkout HEAD -- {TRACKING_FILE}")
+        restore_protected_files()
         run_cmd("git add -A")
         run_cmd(
-            f'git commit --allow-empty --reset-author -m "feat({branch_name}): apply daily milestone changes"',
+            f'git commit --allow-empty -m "feat({branch_name}): apply daily milestone changes"',
             check=True,
         )
 
@@ -119,7 +124,7 @@ def main():
 
     run_cmd(f"git add {TRACKING_FILE}", check=True)
     run_cmd(
-        f'git commit --reset-author -m "chore(release): mark {branch_name} as completed [skip ci]"',
+        f'git commit -m "chore(release): mark {branch_name} as completed [skip ci]"',
         check=True,
     )
     run_cmd("git push origin main", check=True)
