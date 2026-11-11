@@ -42,12 +42,12 @@
 - *(Minggu): 🏖️ LIBUR*
 
 ### Minggu 3: Auth & Tenant Management Service
-- **day-13 (Senin):** Scaffolding `services/auth-service`, koneksi PostgreSQL, dan setup database migration.
-- **day-14 (Selasa):** Perancangan skema database: Multi-tenant (Organizations, Outlets, Users, Roles, Permissions).
-- **day-15 (Rabu):** Implementasi Register Tenant, User, dan password hashing.
-- **day-16 (Kamis):** Endpoint Login dengan Dual-Token JWT (Access Token pendek & Refresh Token disimpan di Redis).
-- **day-17 (Jumat):** Fitur Refresh Token rotation dan endpoint Logout (Token blacklist di Redis).
-- **day-18 (Sabtu):** Role-Based Access Control (RBAC) middleware generator & endpoint `/api/v1/auth/profile`.
+- **day-13 (Senin):** Scaffolding `services/auth-service`, koneksi PostgreSQL, dan setup database migration. ✅
+- **day-14 (Selasa):** Perancangan skema database: Multi-tenant (Organizations, Outlets, Users, Roles, Permissions). ✅
+- **day-15 (Rabu):** Implementasi Register Tenant, User, dan password hashing. ✅
+- **day-16 (Kamis):** Endpoint Login dengan Dual-Token JWT (Access Token pendek & Refresh Token disimpan di Redis). ✅
+- **day-17 (Jumat):** Fitur Refresh Token rotation dan endpoint Logout (Token blacklist di Redis). ✅
+- **day-18 (Sabtu):** Role-Based Access Control (RBAC) middleware generator & endpoint `/api/v1/auth/profile`. ✅
 - *(Minggu): 🏖️ LIBUR*
 
 ### Minggu 4: Auth Testing, Event Publishing & Integrasi Gateway
