@@ -1,7 +1,8 @@
 {
-  "current_day": 1,
-  "completed_days": [],
+  "current_day": 2,
+  "completed_days": [
+    "day-01"
+  ],
   "total_days": 72,
   "schedule": "Senin - Sabtu (09:00 WIB / 02:00 UTC)"
 }
-
