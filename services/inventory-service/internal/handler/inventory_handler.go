@@ -38,6 +38,9 @@ func (h *InventoryHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/inventory/transfers/{id}/dispatch", h.HandleDispatchTransfer)
 	mux.HandleFunc("POST /api/v1/inventory/transfers/{id}/receive", h.HandleReceiveTransfer)
 	mux.HandleFunc("GET /api/v1/inventory/transfers", h.HandleListTransfers)
+	mux.HandleFunc("POST /api/v1/inventory/reservations", h.HandleReserveStock)
+	mux.HandleFunc("POST /api/v1/inventory/reservations/{id}/commit", h.HandleCommitReservation)
+	mux.HandleFunc("POST /api/v1/inventory/reservations/{id}/release", h.HandleReleaseReservation)
 }
 
 func (h *InventoryHandler) HandleCreateCategory(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +269,50 @@ func (h *InventoryHandler) HandleListTransfers(w http.ResponseWriter, r *http.Re
 	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Daftar transfer stok berhasil dimuat", list, reqID))
 }
 
+func (h *InventoryHandler) HandleReserveStock(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+
+	var in service.ReserveStockInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON tidak valid", nil, reqID))
+		return
+	}
+
+	res, err := h.svc.ReserveStockForOrder(r.Context(), tenantID, in)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusCreated, commondto.NewSuccessResponse("Stok berhasil dikunci sementara (RESERVED)", res, reqID))
+}
+
+func (h *InventoryHandler) HandleCommitReservation(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	reservationID := r.PathValue("id")
+
+	res, err := h.svc.CommitStockReservation(r.Context(), tenantID, reservationID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Reservasi stok berhasil difinalisasi (COMMITTED)", res, reqID))
+}
+
+func (h *InventoryHandler) HandleReleaseReservation(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	reservationID := r.PathValue("id")
+
+	res, err := h.svc.ReleaseStockReservation(r.Context(), tenantID, reservationID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Reservasi stok berhasil dilepaskan kembali (RELEASED)", res, reqID))
+}
+
 func resolveTenantID(r *http.Request) string {
 	if tid := strings.TrimSpace(r.Header.Get("X-Tenant-ID")); tid != "" {
 		return tid
@@ -277,9 +324,9 @@ func writeDomainError(w http.ResponseWriter, err error, reqID string) {
 	switch {
 	case errors.Is(err, service.ErrInvalidInput), errors.Is(err, service.ErrNegativePrice), errors.Is(err, service.ErrSameOutletTransfer):
 		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, err.Error(), nil, reqID))
-	case errors.Is(err, repository.ErrCategoryNotFound), errors.Is(err, repository.ErrProductNotFound), errors.Is(err, repository.ErrTransferNotFound):
+	case errors.Is(err, repository.ErrCategoryNotFound), errors.Is(err, repository.ErrProductNotFound), errors.Is(err, repository.ErrTransferNotFound), errors.Is(err, repository.ErrReservationNotFound):
 		_ = commondto.WriteJSON(w, http.StatusNotFound, commondto.NewErrorResponse(commondto.ErrCodeNotFound, err.Error(), nil, reqID))
-	case errors.Is(err, repository.ErrDuplicateCategory), errors.Is(err, repository.ErrDuplicateSKU), errors.Is(err, repository.ErrInsufficientStock), errors.Is(err, service.ErrInvalidTransferSt):
+	case errors.Is(err, repository.ErrDuplicateCategory), errors.Is(err, repository.ErrDuplicateSKU), errors.Is(err, repository.ErrInsufficientStock), errors.Is(err, service.ErrInvalidTransferSt), errors.Is(err, repository.ErrDuplicateReservation):
 		_ = commondto.WriteJSON(w, http.StatusConflict, commondto.NewErrorResponse(commondto.ErrCodeConflict, err.Error(), nil, reqID))
 	default:
 		_ = commondto.WriteJSON(w, http.StatusInternalServerError, commondto.NewErrorResponse(commondto.ErrCodeInternalServer, err.Error(), nil, reqID))
