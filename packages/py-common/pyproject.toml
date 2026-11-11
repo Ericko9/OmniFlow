@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omniflow-common"
+version = "0.1.0"
+description = "Shared structured logger, HTTP response envelopes, and domain event contracts for OmniFlow Python microservices"
+requires-python = ">=3.11"
+authors = [
+    { name = "Ericko9", email = "ewew9wewe@gmail.com" }
+]
