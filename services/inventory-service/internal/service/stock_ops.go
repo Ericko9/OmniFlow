@@ -117,3 +117,44 @@ func (s *InventoryService) ListOutletStocks(ctx context.Context, tenantID, outle
 func (s *InventoryService) ListStockMovements(ctx context.Context, tenantID, outletID string) ([]domain.StockMovement, error) {
 	return s.repo.ListStockMovements(ctx, tenantID, strings.TrimSpace(outletID))
 }
+
+// LowStockAlertItem merepresentasikan peringatan stok menipis atau habis pada suatu cabang.
+type LowStockAlertItem struct {
+	OutletID          string `json:"outlet_id"`
+	ProductID         string `json:"product_id"`
+	SKU               string `json:"sku"`
+	ProductName       string `json:"product_name"`
+	QuantityAvailable int    `json:"quantity_available"`
+	LowStockThreshold int    `json:"low_stock_threshold"`
+	DeficitUnits      int    `json:"deficit_units"`
+	Severity          string `json:"severity"`
+}
+
+// ListLowStockAlerts memindai posisi stok cabang yang berada pada atau di bawah ambang batas minimum (threshold).
+func (s *InventoryService) ListLowStockAlerts(ctx context.Context, tenantID, outletID string) ([]LowStockAlertItem, error) {
+	stocks, err := s.repo.ListOutletStocks(ctx, tenantID, strings.TrimSpace(outletID))
+	if err != nil {
+		return nil, err
+	}
+
+	alerts := make([]LowStockAlertItem, 0)
+	for _, st := range stocks {
+		if st.QuantityAvailable <= st.LowStockThreshold {
+			severity := "LOW_STOCK"
+			if st.QuantityAvailable <= 0 {
+				severity = "OUT_OF_STOCK"
+			}
+			alerts = append(alerts, LowStockAlertItem{
+				OutletID:          st.OutletID,
+				ProductID:         st.ProductID,
+				SKU:               st.SKU,
+				ProductName:       st.ProductName,
+				QuantityAvailable: st.QuantityAvailable,
+				LowStockThreshold: st.LowStockThreshold,
+				DeficitUnits:      (st.LowStockThreshold + 1) - st.QuantityAvailable,
+				Severity:          severity,
+			})
+		}
+	}
+	return alerts, nil
+}

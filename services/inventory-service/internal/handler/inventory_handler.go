@@ -33,6 +33,7 @@ func (h *InventoryHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/inventory/stocks/adjust", h.HandleStockAdjust)
 	mux.HandleFunc("GET /api/v1/inventory/stocks", h.HandleListOutletStocks)
 	mux.HandleFunc("GET /api/v1/inventory/stocks/movements", h.HandleListStockMovements)
+	mux.HandleFunc("GET /api/v1/inventory/stocks/alerts", h.HandleListLowStockAlerts)
 	mux.HandleFunc("POST /api/v1/inventory/transfers", h.HandleCreateTransfer)
 	mux.HandleFunc("POST /api/v1/inventory/transfers/{id}/dispatch", h.HandleDispatchTransfer)
 	mux.HandleFunc("POST /api/v1/inventory/transfers/{id}/receive", h.HandleReceiveTransfer)
@@ -191,6 +192,19 @@ func (h *InventoryHandler) HandleListStockMovements(w http.ResponseWriter, r *ht
 		return
 	}
 	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Riwayat buku besar mutasi stok berhasil dimuat", movs, reqID))
+}
+
+func (h *InventoryHandler) HandleListLowStockAlerts(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	outletID := strings.TrimSpace(r.URL.Query().Get("outlet_id"))
+
+	alerts, err := h.svc.ListLowStockAlerts(r.Context(), tenantID, outletID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Peringatan stok menipis (low-stock alerts) berhasil dimuat", alerts, reqID))
 }
 
 func (h *InventoryHandler) HandleCreateTransfer(w http.ResponseWriter, r *http.Request) {
