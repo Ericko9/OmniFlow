@@ -29,6 +29,10 @@ func (h *InventoryHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/inventory/products", h.HandleCreateProduct)
 	mux.HandleFunc("GET /api/v1/inventory/products", h.HandleListOrLookupProducts)
 	mux.HandleFunc("PUT /api/v1/inventory/products/{id}", h.HandleUpdateProduct)
+	mux.HandleFunc("POST /api/v1/inventory/stocks/in", h.HandleStockIn)
+	mux.HandleFunc("POST /api/v1/inventory/stocks/adjust", h.HandleStockAdjust)
+	mux.HandleFunc("GET /api/v1/inventory/stocks", h.HandleListOutletStocks)
+	mux.HandleFunc("GET /api/v1/inventory/stocks/movements", h.HandleListStockMovements)
 }
 
 func (h *InventoryHandler) HandleCreateCategory(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +123,70 @@ func (h *InventoryHandler) HandleUpdateProduct(w http.ResponseWriter, r *http.Re
 		return
 	}
 	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Produk berhasil diperbarui", prod, reqID))
+}
+
+func (h *InventoryHandler) HandleStockIn(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	userID := strings.TrimSpace(r.Header.Get("X-User-ID"))
+
+	var in service.StockInInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON tidak valid", nil, reqID))
+		return
+	}
+
+	out, err := h.svc.RecordStockIn(r.Context(), tenantID, userID, in)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusCreated, commondto.NewSuccessResponse("Stok masuk (Stock In) berhasil dicatat", out, reqID))
+}
+
+func (h *InventoryHandler) HandleStockAdjust(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	userID := strings.TrimSpace(r.Header.Get("X-User-ID"))
+
+	var in service.StockAdjustmentInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON tidak valid", nil, reqID))
+		return
+	}
+
+	out, err := h.svc.RecordStockAdjustment(r.Context(), tenantID, userID, in)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Penyesuaian stok (Stock Adjustment) berhasil dicatat", out, reqID))
+}
+
+func (h *InventoryHandler) HandleListOutletStocks(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	outletID := strings.TrimSpace(r.URL.Query().Get("outlet_id"))
+
+	stocks, err := h.svc.ListOutletStocks(r.Context(), tenantID, outletID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Posisi stok cabang berhasil dimuat", stocks, reqID))
+}
+
+func (h *InventoryHandler) HandleListStockMovements(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	outletID := strings.TrimSpace(r.URL.Query().Get("outlet_id"))
+
+	movs, err := h.svc.ListStockMovements(r.Context(), tenantID, outletID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Riwayat buku besar mutasi stok berhasil dimuat", movs, reqID))
 }
 
 func resolveTenantID(r *http.Request) string {
