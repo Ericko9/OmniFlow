@@ -1,0 +1,142 @@
+// Package handler menyediakan HTTP REST handler untuk inventory-service.
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+
+	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/repository"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/service"
+)
+
+// InventoryHandler menangani endpoint HTTP `/api/v1/inventory/*`.
+type InventoryHandler struct {
+	svc *service.InventoryService
+}
+
+// NewInventoryHandler membuat instance InventoryHandler baru.
+func NewInventoryHandler(svc *service.InventoryService) *InventoryHandler {
+	return &InventoryHandler{svc: svc}
+}
+
+// RegisterRoutes mendaftarkan route katalog produk dan stok multi-outlet ke http.ServeMux.
+func (h *InventoryHandler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v1/inventory/categories", h.HandleCreateCategory)
+	mux.HandleFunc("GET /api/v1/inventory/categories", h.HandleListCategories)
+	mux.HandleFunc("POST /api/v1/inventory/products", h.HandleCreateProduct)
+	mux.HandleFunc("GET /api/v1/inventory/products", h.HandleListOrLookupProducts)
+	mux.HandleFunc("PUT /api/v1/inventory/products/{id}", h.HandleUpdateProduct)
+}
+
+func (h *InventoryHandler) HandleCreateCategory(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+
+	var in service.CreateCategoryInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON tidak valid", nil, reqID))
+		return
+	}
+
+	cat, err := h.svc.CreateCategory(r.Context(), tenantID, in)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusCreated, commondto.NewSuccessResponse("Kategori berhasil dibuat", cat, reqID))
+}
+
+func (h *InventoryHandler) HandleListCategories(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+
+	cats, err := h.svc.ListCategories(r.Context(), tenantID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Daftar kategori berhasil dimuat", cats, reqID))
+}
+
+func (h *InventoryHandler) HandleCreateProduct(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+
+	var in service.CreateProductInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON tidak valid", nil, reqID))
+		return
+	}
+
+	prod, err := h.svc.CreateProduct(r.Context(), tenantID, in)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusCreated, commondto.NewSuccessResponse("Produk master berhasil ditambahkan", prod, reqID))
+}
+
+func (h *InventoryHandler) HandleListOrLookupProducts(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+
+	if code := strings.TrimSpace(r.URL.Query().Get("code")); code != "" {
+		prod, err := h.svc.LookupProductByCode(r.Context(), tenantID, code)
+		if err != nil {
+			writeDomainError(w, err, reqID)
+			return
+		}
+		_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Produk ditemukan", prod, reqID))
+		return
+	}
+
+	catID := strings.TrimSpace(r.URL.Query().Get("category_id"))
+	prods, err := h.svc.ListProducts(r.Context(), tenantID, catID)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Daftar produk berhasil dimuat", prods, reqID))
+}
+
+func (h *InventoryHandler) HandleUpdateProduct(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	tenantID := resolveTenantID(r)
+	productID := r.PathValue("id")
+
+	var in service.UpdateProductInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON tidak valid", nil, reqID))
+		return
+	}
+
+	prod, err := h.svc.UpdateProduct(r.Context(), tenantID, productID, in)
+	if err != nil {
+		writeDomainError(w, err, reqID)
+		return
+	}
+	_ = commondto.WriteJSON(w, http.StatusOK, commondto.NewSuccessResponse("Produk berhasil diperbarui", prod, reqID))
+}
+
+func resolveTenantID(r *http.Request) string {
+	if tid := strings.TrimSpace(r.Header.Get("X-Tenant-ID")); tid != "" {
+		return tid
+	}
+	return "tnt-default"
+}
+
+func writeDomainError(w http.ResponseWriter, err error, reqID string) {
+	switch {
+	case errors.Is(err, service.ErrInvalidInput), errors.Is(err, service.ErrNegativePrice):
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, commondto.NewErrorResponse(commondto.ErrCodeValidation, err.Error(), nil, reqID))
+	case errors.Is(err, repository.ErrCategoryNotFound), errors.Is(err, repository.ErrProductNotFound), errors.Is(err, repository.ErrTransferNotFound):
+		_ = commondto.WriteJSON(w, http.StatusNotFound, commondto.NewErrorResponse(commondto.ErrCodeNotFound, err.Error(), nil, reqID))
+	case errors.Is(err, repository.ErrDuplicateCategory), errors.Is(err, repository.ErrDuplicateSKU), errors.Is(err, repository.ErrInsufficientStock):
+		_ = commondto.WriteJSON(w, http.StatusConflict, commondto.NewErrorResponse(commondto.ErrCodeConflict, err.Error(), nil, reqID))
+	default:
+		_ = commondto.WriteJSON(w, http.StatusInternalServerError, commondto.NewErrorResponse(commondto.ErrCodeInternalServer, err.Error(), nil, reqID))
+	}
+}
