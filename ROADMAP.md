@@ -64,12 +64,12 @@
 ## 📅 BULAN 2: Core Domain (Inventory, Order & Distributed Transactions)
 
 ### Minggu 5: Inventory & Catalog Service (Part 1)
-- **day-25 (Senin):** Scaffolding `services/inventory-service` (Go) + database migration schema (Categories, Products, Variants, Units).
-- **day-26 (Selasa):** CRUD Kategori dan Produk Master (dukungan SKU barcode, gambar, status).
-- **day-27 (Rabu):** Skema Multi-Outlet Stock & Warehouse Management.
-- **day-28 (Kamis):** Endpoint Stock In (Penambahan stok masuk / PO) dan Stock Adjustment.
-- **day-29 (Jumat):** Endpoint Stock Transfer antar cabang/outlet (Status: Draft, In-Transit, Received).
-- **day-30 (Sabtu):** Validasi bisnis stok & low-stock warning threshold endpoint.
+- **day-25 (Senin):** Scaffolding `services/inventory-service` (Go) + database migration schema (Categories, Products, Variants, Units). ✅
+- **day-26 (Selasa):** CRUD Kategori dan Produk Master (dukungan SKU barcode, gambar, status). ✅
+- **day-27 (Rabu):** Skema Multi-Outlet Stock & Warehouse Management. ✅
+- **day-28 (Kamis):** Endpoint Stock In (Penambahan stok masuk / PO) dan Stock Adjustment. ✅
+- **day-29 (Jumat):** Endpoint Stock Transfer antar cabang/outlet (Status: Draft, In-Transit, Received). ✅
+- **day-30 (Sabtu):** Validasi bisnis stok & low-stock warning threshold endpoint. ✅
 - *(Minggu): 🏖️ LIBUR*
 
 ### Minggu 6: Inventory Concurrency & Event Handling (Part 2)
