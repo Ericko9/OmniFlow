@@ -1,0 +1,39 @@
+name: OmniFlow Daily Drip-Release Scheduler
+
+on:
+  schedule:
+    # Berjalan setiap Senin s/d Sabtu pada pukul 02:00 UTC (09:00 WIB)
+    # Minggu libur otomatis
+    - cron: '0 2 * * 1-6'
+  workflow_dispatch: # Tombol manual untuk testing/trigger dari GitHub dashboard
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  daily-release:
+    name: Execute Daily Drip-Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: ⚙️ Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 👤 Configure Git Identity (Ericko9)
+        run: |
+          git config --global user.name "Ericko9"
+          git config --global user.email "ewew9wewe@gmail.com"
+
+      - name: 🚀 Run Drip Release Script
+        run: |
+          chmod +x scripts/drip_release.py
+          python3 scripts/drip_release.py
