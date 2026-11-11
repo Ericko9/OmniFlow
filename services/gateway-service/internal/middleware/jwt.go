@@ -24,6 +24,7 @@ var (
 
 // JWTClaims menyimpan klaim identitas user dan multi-tenant OmniFlow.
 type JWTClaims struct {
+	JTI      string `json:"jti,omitempty"`
 	Sub      string `json:"sub"`
 	TenantID string `json:"tenant_id"`
 	OutletID string `json:"outlet_id,omitempty"`
@@ -117,6 +118,8 @@ var DefaultPublicPaths = map[string]bool{
 	"/api/v1/auth/login":        true,
 	"/api/v1/auth/register":     true,
 	"/api/v1/auth/refresh":      true,
+	"/api/v1/auth/openapi.yaml": true,
+	"/api/v1/auth/docs":         true,
 	"/api/v1/payments/webhook":  true,
 	"/api/v1/payments/webhook/": true,
 }
