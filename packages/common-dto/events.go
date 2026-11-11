@@ -25,6 +25,30 @@ type EventEnvelope[T any] struct {
 	Payload       T         `json:"payload"`
 }
 
+// TenantCreatedPayload dikirim oleh auth-service ketika organisasi/tenant baru berhasil didaftarkan.
+type TenantCreatedPayload struct {
+	TenantID         string    `json:"tenant_id"`
+	TenantName       string    `json:"tenant_name"`
+	TenantSlug       string    `json:"tenant_slug"`
+	BusinessType     string    `json:"business_type"`
+	SubscriptionPlan string    `json:"subscription_plan"`
+	DefaultOutletID  string    `json:"default_outlet_id"`
+	OwnerUserID      string    `json:"owner_user_id"`
+	OwnerEmail       string    `json:"owner_email"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+// UserRegisteredPayload dikirim oleh auth-service ketika user/staf baru didaftarkan ke dalam tenant.
+type UserRegisteredPayload struct {
+	UserID          string    `json:"user_id"`
+	TenantID        string    `json:"tenant_id"`
+	DefaultOutletID string    `json:"default_outlet_id,omitempty"`
+	FullName        string    `json:"full_name"`
+	Email           string    `json:"email"`
+	Role            string    `json:"role"`
+	RegisteredAt    time.Time `json:"registered_at"`
+}
+
 // OrderItemDTO merepresentasikan item dalam transaksi POS.
 type OrderItemDTO struct {
 	ProductID string  `json:"product_id"`
