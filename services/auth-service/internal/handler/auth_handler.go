@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
+	"github.com/Ericko9/OmniFlow/services/auth-service/internal/middleware"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/repository"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/security"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/service"
@@ -24,12 +25,15 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 	return &AuthHandler{svc: svc}
 }
 
-// RegisterRoutes mendaftarkan route autentikasi ke http.ServeMux.
+// RegisterRoutes mendaftarkan route autentikasi dan manajemen staf RBAC ke http.ServeMux.
 func (h *AuthHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/register", h.HandleRegisterTenant)
 	mux.HandleFunc("POST /api/v1/auth/login", h.HandleLogin)
 	mux.HandleFunc("POST /api/v1/auth/refresh", h.HandleRefreshToken)
 	mux.HandleFunc("POST /api/v1/auth/logout", h.HandleLogout)
+	mux.HandleFunc("GET /api/v1/auth/profile", middleware.RequireAuth(h.svc, h.HandleGetProfile))
+	mux.HandleFunc("POST /api/v1/auth/users", middleware.RequirePermission(h.svc, "users:write", h.HandleCreateStaff))
+	mux.HandleFunc("GET /api/v1/auth/users", middleware.RequirePermission(h.svc, "users:read", h.HandleListStaff))
 }
 
 // HandleRegisterTenant menangani pendaftaran organisasi/toko baru beserta user Owner.
@@ -131,6 +135,75 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	resp := commondto.NewSuccessResponse("Sesi login berhasil diakhiri dan token telah dicabut", map[string]bool{
 		"revoked": true,
 	}, reqID)
+	_ = commondto.WriteJSON(w, http.StatusOK, resp)
+}
+
+// HandleGetProfile mengembalikan profil pengguna aktif beserta organisasi dan cabang utamanya.
+func (h *AuthHandler) HandleGetProfile(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		errResp := commondto.NewErrorResponse(commondto.ErrCodeUnauthorized, "Klaim identitas tidak ditemukan", nil, reqID)
+		_ = commondto.WriteJSON(w, http.StatusUnauthorized, errResp)
+		return
+	}
+
+	profile, err := h.svc.GetProfile(r.Context(), claims.Sub)
+	if err != nil {
+		errResp := commondto.NewErrorResponse(commondto.ErrCodeNotFound, "Profil pengguna tidak ditemukan", nil, reqID)
+		_ = commondto.WriteJSON(w, http.StatusNotFound, errResp)
+		return
+	}
+
+	resp := commondto.NewSuccessResponse("Profil pengguna berhasil dimuat", profile, reqID)
+	_ = commondto.WriteJSON(w, http.StatusOK, resp)
+}
+
+// HandleCreateStaff membuat akun staf baru pada tenant aktif (memerlukan permission `users:write`).
+func (h *AuthHandler) HandleCreateStaff(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	claims, _ := middleware.ClaimsFromContext(r.Context())
+
+	var input service.CreateStaffInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		errResp := commondto.NewErrorResponse(commondto.ErrCodeValidation, "Format JSON request tidak valid", nil, reqID)
+		_ = commondto.WriteJSON(w, http.StatusBadRequest, errResp)
+		return
+	}
+
+	staff, err := h.svc.CreateStaffUser(r.Context(), claims.TenantID, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidInput), errors.Is(err, service.ErrInvalidRole), errors.Is(err, security.ErrPasswordTooShort):
+			errResp := commondto.NewErrorResponse(commondto.ErrCodeValidation, err.Error(), nil, reqID)
+			_ = commondto.WriteJSON(w, http.StatusBadRequest, errResp)
+		case errors.Is(err, repository.ErrDuplicateEmail):
+			errResp := commondto.NewErrorResponse(commondto.ErrCodeConflict, err.Error(), nil, reqID)
+			_ = commondto.WriteJSON(w, http.StatusConflict, errResp)
+		default:
+			errResp := commondto.NewErrorResponse(commondto.ErrCodeInternalServer, "Gagal menambahkan akun staf", nil, reqID)
+			_ = commondto.WriteJSON(w, http.StatusInternalServerError, errResp)
+		}
+		return
+	}
+
+	resp := commondto.NewSuccessResponse("Akun staf berhasil ditambahkan", staff, reqID)
+	_ = commondto.WriteJSON(w, http.StatusCreated, resp)
+}
+
+// HandleListStaff menampilkan daftar staf dalam satu tenant (memerlukan permission `users:read`).
+func (h *AuthHandler) HandleListStaff(w http.ResponseWriter, r *http.Request) {
+	reqID := r.Header.Get("X-Request-ID")
+	claims, _ := middleware.ClaimsFromContext(r.Context())
+
+	users, err := h.svc.ListTenantUsers(r.Context(), claims.TenantID)
+	if err != nil {
+		errResp := commondto.NewErrorResponse(commondto.ErrCodeInternalServer, "Gagal memuat daftar staf", nil, reqID)
+		_ = commondto.WriteJSON(w, http.StatusInternalServerError, errResp)
+		return
+	}
+
+	resp := commondto.NewSuccessResponse("Daftar staf berhasil dimuat", users, reqID)
 	_ = commondto.WriteJSON(w, http.StatusOK, resp)
 }
 
