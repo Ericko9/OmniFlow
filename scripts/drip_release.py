@@ -5,8 +5,12 @@ Mengecek branch staging harian (day-01, day-02, ... day-72),
 mereplay setiap commit dari branch tersebut dengan timestamp hari rilis saat ini
 agar kontribusi GitHub tercatat penuh di hari eksekusi, lalu melakukan merge
 ke branch 'main' sesuai jadwal (Senin - Sabtu).
+
+Dilengkapi mekanisme Idempotent Daily Lock (WIB / UTC+7) sehingga aman dijalankan
+oleh multi-slot cron retry di GitHub Actions tanpa risiko double-release di hari yang sama.
 """
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import subprocess
@@ -17,7 +21,10 @@ PROTECTED_FILES = [
     ".github/release_tracker.json",
     ".github/workflows/daily-release.yml",
     "scripts/drip_release.py",
+    "ROADMAP.md",
 ]
+
+WIB_TZ = timezone(timedelta(hours=7))
 
 
 def run_cmd(cmd, check=False):
@@ -66,12 +73,29 @@ def restore_protected_files():
 
 
 def main():
+    now_wib = datetime.now(WIB_TZ)
+    today_wib_str = now_wib.strftime("%Y-%m-%d")
+    force_release = os.environ.get("FORCE_RELEASE", "false").lower() == "true"
+
+    # Pastikan Minggu (weekday == 6) selalu libur kecuali di-force manual
+    if now_wib.weekday() == 6 and not force_release:
+        print(f"🏖️ Hari ini Minggu ({today_wib_str} WIB) — jadwal libur mingguan. Skip.")
+        sys.exit(0)
+
     tracker = load_tracker()
+    last_release_date = tracker.get("last_release_date_wib", "")
+
+    if last_release_date == today_wib_str and not force_release:
+        print(
+            f"✅ Rilis harian untuk tanggal {today_wib_str} WIB sudah berhasil dijalankan sebelumnya. Skip retry slot."
+        )
+        sys.exit(0)
+
     day_num = tracker.get("current_day", 1)
     branch_name = f"day-{day_num:02d}"
     target_branch = f"origin/{branch_name}"
 
-    print(f"🔍 Checking for scheduled branch: {branch_name}...")
+    print(f"🔍 Checking for scheduled branch: {branch_name} (Date WIB: {today_wib_str})...")
     run_cmd("git fetch origin --prune")
 
     code, _, _ = run_cmd(f"git rev-parse --verify {target_branch}")
@@ -81,7 +105,7 @@ def main():
 
     print(f"🚀 Found {target_branch}. Preparing drip-release to 'main'...")
     run_cmd("git checkout main", check=True)
-    run_cmd("git pull origin main", check=True)
+    run_cmd("git pull origin main --rebase", check=True)
 
     commits = get_day_commits(day_num, target_branch)
     temp_branch = f"release/{branch_name}"
@@ -116,20 +140,21 @@ def main():
     )
     run_cmd(f"git branch -D {temp_branch}")
 
-    # Update tracker
+    # Update tracker dengan tanggal rilis WIB hari ini
     if branch_name not in tracker["completed_days"]:
         tracker["completed_days"].append(branch_name)
     tracker["current_day"] = day_num + 1
+    tracker["last_release_date_wib"] = today_wib_str
     save_tracker(tracker)
 
     run_cmd(f"git add {TRACKING_FILE}", check=True)
     run_cmd(
-        f'git commit -m "chore(release): mark {branch_name} as completed [skip ci]"',
+        f'git commit -m "chore(release): mark {branch_name} as completed on {today_wib_str} [skip ci]"',
         check=True,
     )
     run_cmd("git push origin main", check=True)
 
-    print(f"✅ Successfully released {branch_name} to main!")
+    print(f"✅ Successfully released {branch_name} to main for {today_wib_str} WIB!")
 
 
 if __name__ == "__main__":

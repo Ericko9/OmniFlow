@@ -2,10 +2,22 @@ name: OmniFlow Daily Drip-Release Scheduler
 
 on:
   schedule:
-    # Berjalan setiap Senin s/d Sabtu pada pukul 02:00 UTC (09:00 WIB)
-    # Minggu libur otomatis
-    - cron: '0 2 * * 1-6'
-  workflow_dispatch: # Tombol manual untuk testing/trigger dari GitHub dashboard
+    # Multi-slot off-peak cron (Senin s/d Sabtu) untuk menghindari drop antrean GitHub Actions di menit :00.
+    # Skrip drip_release.py bersifat idempoten per tanggal WIB (hanya merilis tepat 1 branch per hari).
+    - cron: '17 2 * * 1-6' # Slot Utama : 09:17 WIB (02:17 UTC)
+    - cron: '47 3 * * 1-6' # Retry Slot 1: 10:47 WIB (03:47 UTC) jika slot utama tertunda/drop
+    - cron: '23 6 * * 1-6' # Retry Slot 2: 13:23 WIB (06:23 UTC)
+    - cron: '19 9 * * 1-6' # Retry Slot 3: 16:19 WIB (09:19 UTC)
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: 'Paksa rilis branch berikutnya meskipun hari ini sudah rilis'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -34,6 +46,8 @@ jobs:
           git config --global user.email "ewew9wewe@gmail.com"
 
       - name: 🚀 Run Drip Release Script
+        env:
+          FORCE_RELEASE: ${{ inputs.force_release || 'false' }}
         run: |
           chmod +x scripts/drip_release.py
           python3 scripts/drip_release.py
