@@ -1,0 +1,134 @@
+{
+  "rabbit_version": "3.13.0",
+  "vhosts": [
+    { "name": "/" },
+    { "name": "/omniflow" }
+  ],
+  "exchanges": [
+    {
+      "name": "omniflow.events",
+      "vhost": "/omniflow",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "omniflow.dlx",
+      "vhost": "/omniflow",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "inventory.order.events.q",
+      "vhost": "/omniflow",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "omniflow.dlx",
+        "x-dead-letter-routing-key": "inventory.dlq"
+      }
+    },
+    {
+      "name": "order.saga.events.q",
+      "vhost": "/omniflow",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "omniflow.dlx",
+        "x-dead-letter-routing-key": "order.dlq"
+      }
+    },
+    {
+      "name": "notification.dispatch.q",
+      "vhost": "/omniflow",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "omniflow.dlx",
+        "x-dead-letter-routing-key": "notification.dlq"
+      }
+    },
+    {
+      "name": "analytics.ingestion.q",
+      "vhost": "/omniflow",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "omniflow.dlx",
+        "x-dead-letter-routing-key": "analytics.dlq"
+      }
+    },
+    {
+      "name": "omniflow.dead_letter.q",
+      "vhost": "/omniflow",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "omniflow.events",
+      "vhost": "/omniflow",
+      "destination": "inventory.order.events.q",
+      "destination_type": "queue",
+      "routing_key": "order.*",
+      "arguments": {}
+    },
+    {
+      "source": "omniflow.events",
+      "vhost": "/omniflow",
+      "destination": "order.saga.events.q",
+      "destination_type": "queue",
+      "routing_key": "inventory.*",
+      "arguments": {}
+    },
+    {
+      "source": "omniflow.events",
+      "vhost": "/omniflow",
+      "destination": "order.saga.events.q",
+      "destination_type": "queue",
+      "routing_key": "payment.*",
+      "arguments": {}
+    },
+    {
+      "source": "omniflow.events",
+      "vhost": "/omniflow",
+      "destination": "notification.dispatch.q",
+      "destination_type": "queue",
+      "routing_key": "payment.succeeded",
+      "arguments": {}
+    },
+    {
+      "source": "omniflow.events",
+      "vhost": "/omniflow",
+      "destination": "notification.dispatch.q",
+      "destination_type": "queue",
+      "routing_key": "tenant.created",
+      "arguments": {}
+    },
+    {
+      "source": "omniflow.events",
+      "vhost": "/omniflow",
+      "destination": "analytics.ingestion.q",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    },
+    {
+      "source": "omniflow.dlx",
+      "vhost": "/omniflow",
+      "destination": "omniflow.dead_letter.q",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    }
+  ]
+}
