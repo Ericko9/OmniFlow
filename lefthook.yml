@@ -1,0 +1,25 @@
+# =============================================================================
+# OmniFlow Lefthook Configuration (Polyglot Git Hooks)
+# Run `npx lefthook install` to activate local hooks.
+# =============================================================================
+
+pre-commit:
+  parallel: true
+  commands:
+    go-vet:
+      glob: "*.go"
+      run: make lint
+    python-ruff:
+      glob: "*.py"
+      run: |
+        if command -v ruff >/dev/null 2>&1; then
+          ruff check {staged_files}
+        fi
+    json-syntax:
+      glob: "*.json"
+      run: python3 -m json.tool {staged_files} > /dev/null
+
+commit-msg:
+  commands:
+    conventional-commit:
+      run: bash scripts/verify-commit-msg.sh {1}

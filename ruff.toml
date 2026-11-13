@@ -1,0 +1,28 @@
+# =============================================================================
+# OmniFlow Ruff Linter & Formatter Configuration (Python Microservices)
+# =============================================================================
+target-version = "py311"
+line-length = 100
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "C4",  # flake8-comprehensions
+]
+ignore = [
+    "E501", # line length handled by formatter
+]
+
+[lint.isort]
+known-first-party = ["omniflow_common"]
+force-sort-within-sections = true
+
+[format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
