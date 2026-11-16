@@ -1,0 +1,93 @@
+name: OmniFlow Continuous Integration (CI)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  go-lint-and-test:
+    name: Go Workspace Vet & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup Go 1.22
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: 🔍 Run Go Vet Across Modules
+        run: |
+          for mod in $(find packages services -name "go.mod" -exec dirname {} \; 2>/dev/null); do
+            echo "==> Vetting $mod"
+            (cd "$mod" && go vet ./...)
+          done
+
+      - name: 🧪 Run Go Unit Tests with Race Detector
+        run: |
+          for mod in $(find packages services -name "go.mod" -exec dirname {} \; 2>/dev/null); do
+            echo "==> Testing $mod"
+            (cd "$mod" && go test -v -race -cover ./...)
+          done
+
+  python-lint-and-test:
+    name: Python Ruff Linter & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 📦 Install Ruff
+        run: pip install ruff
+
+      - name: 🔍 Run Ruff Linter
+        run: ruff check packages/ scripts/
+
+      - name: 🧪 Run Python Shared Package Tests
+        run: |
+          PYTHONPATH=packages/py-common python3 -m unittest discover -s packages/py-common/tests -v
+
+  infra-config-validation:
+    name: Validate Docker & Broker Configurations
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🐳 Validate Docker Compose Schema
+        run: docker compose config -q
+
+      - name: 📋 Validate JSON Topologies
+        run: |
+          python3 -m json.tool deploy/docker/rabbitmq/definitions.json > /dev/null
+          python3 -m json.tool deploy/docker/pgadmin/servers.json > /dev/null
+
+  security-audit:
+    name: Security & Filesystem Vulnerability Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 🛡️ Run Trivy Vulnerability Scanner
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '0'
