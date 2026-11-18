@@ -12,6 +12,7 @@ import (
 	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
 	"github.com/Ericko9/OmniFlow/packages/logger"
 	"github.com/Ericko9/OmniFlow/services/gateway-service/internal/config"
+	"github.com/Ericko9/OmniFlow/services/gateway-service/internal/proxy"
 )
 
 func main() {
@@ -23,6 +24,12 @@ func main() {
 		Level:       cfg.LogLevel,
 		Format:      "json",
 	})
+
+	proxyRouter, err := proxy.NewRouter(cfg, log)
+	if err != nil {
+		log.Error("failed to initialize reverse proxy router", "error", err)
+		os.Exit(1)
+	}
 
 	mux := http.NewServeMux()
 
@@ -48,6 +55,9 @@ func main() {
 		}, r.Header.Get("X-Request-ID"))
 		_ = commondto.WriteJSON(w, http.StatusOK, resp)
 	})
+
+	// Register downstream microservice reverse proxies
+	proxyRouter.Register(mux)
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
