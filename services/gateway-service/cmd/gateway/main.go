@@ -12,6 +12,7 @@ import (
 	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
 	"github.com/Ericko9/OmniFlow/packages/logger"
 	"github.com/Ericko9/OmniFlow/services/gateway-service/internal/config"
+	"github.com/Ericko9/OmniFlow/services/gateway-service/internal/middleware"
 	"github.com/Ericko9/OmniFlow/services/gateway-service/internal/proxy"
 )
 
@@ -30,6 +31,8 @@ func main() {
 		log.Error("failed to initialize reverse proxy router", "error", err)
 		os.Exit(1)
 	}
+
+	rateLimiter := middleware.NewTokenBucketLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst)
 
 	mux := http.NewServeMux()
 
@@ -59,16 +62,24 @@ func main() {
 	// Register downstream microservice reverse proxies
 	proxyRouter.Register(mux)
 
+	// Compose middleware chain: Logger -> RateLimiter -> Mux
+	handler := log.HTTPMiddleware(rateLimiter.Middleware(mux))
+
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      log.HTTPMiddleware(mux),
+		Handler:      handler,
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,
 	}
 
 	go func() {
-		log.Info("starting OmniFlow API Gateway", "port", cfg.Port, "env", cfg.Environment)
+		log.Info("starting OmniFlow API Gateway",
+			"port", cfg.Port,
+			"env", cfg.Environment,
+			"rate_limit_rps", cfg.RateLimitRPS,
+			"rate_limit_burst", cfg.RateLimitBurst,
+		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("gateway server failed", "error", err)
 			os.Exit(1)
