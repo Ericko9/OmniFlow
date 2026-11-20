@@ -62,8 +62,13 @@ func main() {
 	// Register downstream microservice reverse proxies
 	proxyRouter.Register(mux)
 
-	// Compose middleware chain: Logger -> RateLimiter -> Mux
-	handler := log.HTTPMiddleware(rateLimiter.Middleware(mux))
+	// Compose middleware chain:
+	// RequestID & Recovery -> Structured Logger -> CORS -> RateLimiter -> Mux
+	var handler http.Handler = mux
+	handler = rateLimiter.Middleware(handler)
+	handler = middleware.CORS(cfg.CORSAllowedOrigins)(handler)
+	handler = log.HTTPMiddleware(handler)
+	handler = middleware.RequestIDAndRecovery(log)(handler)
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
