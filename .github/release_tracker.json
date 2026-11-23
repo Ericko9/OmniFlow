@@ -1,5 +1,5 @@
 {
-  "current_day": 11,
+  "current_day": 12,
   "completed_days": [
     "day-01",
     "day-02",
@@ -10,9 +10,10 @@
     "day-07",
     "day-08",
     "day-09",
-    "day-10"
+    "day-10",
+    "day-11"
   ],
   "total_days": 72,
   "schedule": "Senin - Sabtu (09:00 WIB / 02:00 UTC)",
-  "last_release_date_wib": "2026-11-21"
+  "last_release_date_wib": "2026-11-23"
 }
