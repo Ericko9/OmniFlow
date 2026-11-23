@@ -62,9 +62,10 @@ func main() {
 	// Register downstream microservice reverse proxies
 	proxyRouter.Register(mux)
 
-	// Compose middleware chain:
-	// RequestID & Recovery -> Structured Logger -> CORS -> RateLimiter -> Mux
+	// Compose full API Gateway middleware chain:
+	// RequestID & Recovery -> Structured Logger -> CORS -> RateLimiter -> JWTPreAuth -> Mux
 	var handler http.Handler = mux
+	handler = middleware.JWTPreAuth(cfg.JWTAccessSecret, middleware.DefaultPublicPaths)(handler)
 	handler = rateLimiter.Middleware(handler)
 	handler = middleware.CORS(cfg.CORSAllowedOrigins)(handler)
 	handler = log.HTTPMiddleware(handler)
