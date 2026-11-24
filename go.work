@@ -3,5 +3,6 @@ go 1.22
 use (
 	./packages/common-dto
 	./packages/logger
+	./services/auth-service
 	./services/gateway-service
 )
