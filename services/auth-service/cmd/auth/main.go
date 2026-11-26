@@ -13,6 +13,9 @@ import (
 	"github.com/Ericko9/OmniFlow/packages/logger"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/config"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/database"
+	"github.com/Ericko9/OmniFlow/services/auth-service/internal/handler"
+	"github.com/Ericko9/OmniFlow/services/auth-service/internal/repository"
+	"github.com/Ericko9/OmniFlow/services/auth-service/internal/service"
 )
 
 func main() {
@@ -33,6 +36,10 @@ func main() {
 	}
 	log.Info("database migrations verified", "count", len(applied))
 
+	repo := repository.NewMemoryAuthRepository()
+	authSvc := service.NewAuthService(cfg, repo)
+	authHandler := handler.NewAuthHandler(authSvc)
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +58,8 @@ func main() {
 		}, r.Header.Get("X-Request-ID"))
 		_ = commondto.WriteJSON(w, http.StatusOK, resp)
 	})
+
+	authHandler.RegisterRoutes(mux)
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
