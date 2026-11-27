@@ -17,8 +17,10 @@ import (
 )
 
 var (
-	ErrInvalidInput = errors.New("invalid registration input")
-	slugSanitizer   = regexp.MustCompile(`[^a-z0-9-]+`)
+	ErrInvalidInput       = errors.New("invalid input parameters")
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrAccountInactive    = errors.New("user account is deactivated")
+	slugSanitizer         = regexp.MustCompile(`[^a-z0-9-]+`)
 )
 
 // RegisterTenantInput merepresentasikan payload pendaftaran organisasi/toko baru.
@@ -40,17 +42,31 @@ type RegisterTenantOutput struct {
 	Owner  domain.User   `json:"owner"`
 }
 
-// AuthService mengelola alur bisnis autentikasi, tenant, dan RBAC.
+// LoginInput merepresentasikan kredensial masuk pengguna.
+type LoginInput struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// LoginOutput merepresentasikan respons sukses login beserta pasangan Dual-Token JWT.
+type LoginOutput struct {
+	User   domain.User      `json:"user"`
+	Tokens domain.TokenPair `json:"tokens"`
+}
+
+// AuthService mengelola alur bisnis autentikasi, tenant, sesi Redis, dan RBAC.
 type AuthService struct {
-	cfg  config.Config
-	repo repository.AuthRepository
+	cfg      config.Config
+	repo     repository.AuthRepository
+	sessions repository.SessionStore
 }
 
 // NewAuthService membuat instance AuthService baru.
-func NewAuthService(cfg config.Config, repo repository.AuthRepository) *AuthService {
+func NewAuthService(cfg config.Config, repo repository.AuthRepository, sessions repository.SessionStore) *AuthService {
 	return &AuthService{
-		cfg:  cfg,
-		repo: repo,
+		cfg:      cfg,
+		repo:     repo,
+		sessions: sessions,
 	}
 }
 
@@ -130,6 +146,95 @@ func (s *AuthService) RegisterTenant(ctx context.Context, in RegisterTenantInput
 		Tenant: tenant,
 		Outlet: outlet,
 		Owner:  owner,
+	}, nil
+}
+
+// Login memverifikasi email & password pengguna serta menerbitkan pasangan Dual-Token JWT.
+func (s *AuthService) Login(ctx context.Context, in LoginInput) (*LoginOutput, error) {
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	if email == "" || in.Password == "" {
+		return nil, ErrInvalidCredentials
+	}
+
+	user, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		return nil, ErrInvalidCredentials
+	}
+	if !user.IsActive {
+		return nil, ErrAccountInactive
+	}
+
+	matched, err := security.VerifyPassword(in.Password, user.PasswordHash)
+	if err != nil || !matched {
+		return nil, ErrInvalidCredentials
+	}
+
+	now := time.Now().UTC()
+	_ = s.repo.UpdateLastLogin(ctx, user.ID, now)
+	user.LastLoginAt = &now
+
+	tokens, err := s.issueDualTokens(ctx, *user, now)
+	if err != nil {
+		return nil, err
+	}
+
+	return &LoginOutput{
+		User:   *user,
+		Tokens: *tokens,
+	}, nil
+}
+
+func (s *AuthService) issueDualTokens(ctx context.Context, user domain.User, now time.Time) (*domain.TokenPair, error) {
+	jti := newID("jti")
+	sid := newID("sid")
+
+	accessExp := now.Add(s.cfg.AccessTokenTTL)
+	refreshExp := now.Add(s.cfg.RefreshTokenTTL)
+
+	accessClaims := security.AccessTokenClaims{
+		JTI:         jti,
+		Sub:         user.ID,
+		TenantID:    user.TenantID,
+		OutletID:    user.DefaultOutletID,
+		Role:        string(user.Role),
+		Permissions: user.Permissions,
+		Iat:         now.Unix(),
+		Exp:         accessExp.Unix(),
+	}
+
+	refreshClaims := security.RefreshTokenClaims{
+		SID:      sid,
+		Sub:      user.ID,
+		TenantID: user.TenantID,
+		Iat:      now.Unix(),
+		Exp:      refreshExp.Unix(),
+	}
+
+	accessToken, err := security.SignToken(accessClaims, s.cfg.JWTAccessSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	refreshToken, err := security.SignToken(refreshClaims, s.cfg.JWTRefreshSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.sessions.SaveRefreshSession(ctx, repository.RefreshSession{
+		SessionID: sid,
+		UserID:    user.ID,
+		TenantID:  user.TenantID,
+		ExpiresAt: refreshExp,
+		CreatedAt: now,
+	}); err != nil {
+		return nil, err
+	}
+
+	return &domain.TokenPair{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int64(s.cfg.AccessTokenTTL.Seconds()),
 	}, nil
 }
 
