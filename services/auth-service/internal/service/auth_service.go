@@ -20,6 +20,7 @@ var (
 	ErrInvalidInput       = errors.New("invalid input parameters")
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrAccountInactive    = errors.New("user account is deactivated")
+	ErrSessionRevoked     = errors.New("token has been revoked or rotated")
 	slugSanitizer         = regexp.MustCompile(`[^a-z0-9-]+`)
 )
 
@@ -52,6 +53,16 @@ type LoginInput struct {
 type LoginOutput struct {
 	User   domain.User      `json:"user"`
 	Tokens domain.TokenPair `json:"tokens"`
+}
+
+// RefreshTokenInput merepresentasikan request untuk merotasi Refresh Token.
+type RefreshTokenInput struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+// LogoutInput merepresentasikan request untuk mencabut sesi login aktif.
+type LogoutInput struct {
+	RefreshToken string `json:"refresh_token,omitempty"`
 }
 
 // AuthService mengelola alur bisnis autentikasi, tenant, sesi Redis, dan RBAC.
@@ -182,6 +193,67 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (*LoginOutput, e
 		User:   *user,
 		Tokens: *tokens,
 	}, nil
+}
+
+// RefreshToken memvalidasi Refresh Token, menghapus sesi lama (One-Time Rotation),
+// dan menerbitkan pasangan Access Token + Refresh Token baru.
+func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenStr string) (*domain.TokenPair, error) {
+	now := time.Now().UTC()
+	claims, err := security.VerifyRefreshToken(strings.TrimSpace(refreshTokenStr), s.cfg.JWTRefreshSecret, now)
+	if err != nil {
+		return nil, ErrSessionRevoked
+	}
+
+	sess, err := s.sessions.GetRefreshSession(ctx, claims.SID)
+	if err != nil || sess.UserID != claims.Sub {
+		return nil, ErrSessionRevoked
+	}
+
+	// Rotasi satu kali pakai: hapus sesi refresh lama agar tidak bisa dipakai ulang (replay attack protection)
+	_ = s.sessions.DeleteRefreshSession(ctx, claims.SID)
+
+	user, err := s.repo.GetUserByID(ctx, claims.Sub)
+	if err != nil {
+		return nil, ErrSessionRevoked
+	}
+	if !user.IsActive {
+		return nil, ErrAccountInactive
+	}
+
+	return s.issueDualTokens(ctx, *user, now)
+}
+
+// Logout mem-blacklist Access Token JTI saat ini dan mencabut sesi Refresh Token di Redis.
+func (s *AuthService) Logout(ctx context.Context, accessTokenStr, refreshTokenStr string) error {
+	now := time.Now().UTC()
+
+	if trimmedAccess := strings.TrimSpace(accessTokenStr); trimmedAccess != "" {
+		if claims, err := security.VerifyAccessToken(trimmedAccess, s.cfg.JWTAccessSecret, now); err == nil {
+			_ = s.sessions.BlacklistAccessToken(ctx, claims.JTI, time.Unix(claims.Exp, 0).UTC())
+		}
+	}
+
+	if trimmedRefresh := strings.TrimSpace(refreshTokenStr); trimmedRefresh != "" {
+		if claims, err := security.VerifyRefreshToken(trimmedRefresh, s.cfg.JWTRefreshSecret, now); err == nil {
+			_ = s.sessions.DeleteRefreshSession(ctx, claims.SID)
+		}
+	}
+
+	return nil
+}
+
+// ValidateAccessToken memverifikasi signature Access Token sekaligus mengecek status blacklist JTI.
+func (s *AuthService) ValidateAccessToken(ctx context.Context, accessTokenStr string) (*security.AccessTokenClaims, error) {
+	claims, err := security.VerifyAccessToken(strings.TrimSpace(accessTokenStr), s.cfg.JWTAccessSecret, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+
+	blacklisted, err := s.sessions.IsAccessTokenBlacklisted(ctx, claims.JTI)
+	if err != nil || blacklisted {
+		return nil, ErrSessionRevoked
+	}
+	return claims, nil
 }
 
 func (s *AuthService) issueDualTokens(ctx context.Context, user domain.User, now time.Time) (*domain.TokenPair, error) {
