@@ -21,6 +21,7 @@ var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrAccountInactive    = errors.New("user account is deactivated")
 	ErrSessionRevoked     = errors.New("token has been revoked or rotated")
+	ErrInvalidRole        = errors.New("unsupported RBAC role code")
 	slugSanitizer         = regexp.MustCompile(`[^a-z0-9-]+`)
 )
 
@@ -63,6 +64,22 @@ type RefreshTokenInput struct {
 // LogoutInput merepresentasikan request untuk mencabut sesi login aktif.
 type LogoutInput struct {
 	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
+// CreateStaffInput merepresentasikan request pembuatan akun staf baru dalam satu tenant.
+type CreateStaffInput struct {
+	FullName        string          `json:"full_name"`
+	Email           string          `json:"email"`
+	Password        string          `json:"password"`
+	Role            domain.RoleCode `json:"role"`
+	DefaultOutletID string          `json:"default_outlet_id,omitempty"`
+}
+
+// ProfileOutput merepresentasikan detail profil user beserta organisasi dan cabang utamanya.
+type ProfileOutput struct {
+	User   domain.User    `json:"user"`
+	Tenant domain.Tenant  `json:"tenant"`
+	Outlet *domain.Outlet `json:"outlet,omitempty"`
 }
 
 // AuthService mengelola alur bisnis autentikasi, tenant, sesi Redis, dan RBAC.
@@ -254,6 +271,76 @@ func (s *AuthService) ValidateAccessToken(ctx context.Context, accessTokenStr st
 		return nil, ErrSessionRevoked
 	}
 	return claims, nil
+}
+
+// GetProfile mengambil data lengkap user, organisasi (tenant), dan outlet aktif.
+func (s *AuthService) GetProfile(ctx context.Context, userID string) (*ProfileOutput, error) {
+	user, err := s.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	tenant, err := s.repo.GetTenantByID(ctx, user.TenantID)
+	if err != nil {
+		return nil, err
+	}
+
+	var outlet *domain.Outlet
+	if user.DefaultOutletID != "" {
+		if o, err := s.repo.GetOutletByID(ctx, user.DefaultOutletID); err == nil {
+			outlet = o
+		}
+	}
+
+	return &ProfileOutput{
+		User:   *user,
+		Tenant: *tenant,
+		Outlet: outlet,
+	}, nil
+}
+
+// CreateStaffUser menambahkan akun staf baru (Cashier, Manager, Warehouse, Admin) ke dalam Tenant aktif.
+func (s *AuthService) CreateStaffUser(ctx context.Context, tenantID string, in CreateStaffInput) (*domain.User, error) {
+	fullName := strings.TrimSpace(in.FullName)
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	if fullName == "" || email == "" || !strings.Contains(email, "@") {
+		return nil, ErrInvalidInput
+	}
+
+	perms, validRole := domain.DefaultRolePermissions[in.Role]
+	if !validRole {
+		return nil, ErrInvalidRole
+	}
+
+	hash, err := security.HashPassword(in.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	staff := domain.User{
+		ID:              newID("usr"),
+		TenantID:        tenantID,
+		DefaultOutletID: strings.TrimSpace(in.DefaultOutletID),
+		Role:            in.Role,
+		Permissions:     perms,
+		FullName:        fullName,
+		Email:           email,
+		PasswordHash:    hash,
+		IsActive:        true,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	if err := s.repo.CreateUser(ctx, staff); err != nil {
+		return nil, err
+	}
+	return &staff, nil
+}
+
+// ListTenantUsers mengembalikan seluruh staf yang terdaftar pada sebuah tenant.
+func (s *AuthService) ListTenantUsers(ctx context.Context, tenantID string) ([]domain.User, error) {
+	return s.repo.ListUsersByTenant(ctx, tenantID)
 }
 
 func (s *AuthService) issueDualTokens(ctx context.Context, user domain.User, now time.Time) (*domain.TokenPair, error) {
