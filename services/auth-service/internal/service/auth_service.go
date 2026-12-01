@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/config"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/domain"
+	"github.com/Ericko9/OmniFlow/services/auth-service/internal/events"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/repository"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/security"
 )
@@ -82,20 +84,30 @@ type ProfileOutput struct {
 	Outlet *domain.Outlet `json:"outlet,omitempty"`
 }
 
-// AuthService mengelola alur bisnis autentikasi, tenant, sesi Redis, dan RBAC.
+// AuthService mengelola alur bisnis autentikasi, tenant, sesi Redis, RBAC, dan publikasi event domain.
 type AuthService struct {
-	cfg      config.Config
-	repo     repository.AuthRepository
-	sessions repository.SessionStore
+	cfg       config.Config
+	repo      repository.AuthRepository
+	sessions  repository.SessionStore
+	publisher events.EventPublisher
 }
 
-// NewAuthService membuat instance AuthService baru.
+// NewAuthService membuat instance AuthService baru dengan default BrokerEventPublisher.
 func NewAuthService(cfg config.Config, repo repository.AuthRepository, sessions repository.SessionStore) *AuthService {
 	return &AuthService{
-		cfg:      cfg,
-		repo:     repo,
-		sessions: sessions,
+		cfg:       cfg,
+		repo:      repo,
+		sessions:  sessions,
+		publisher: events.NewBrokerEventPublisher(cfg.RabbitMQURL),
 	}
+}
+
+// WithEventPublisher menyuntikkan custom EventPublisher (mis. untuk observabilitas atau pengujian).
+func (s *AuthService) WithEventPublisher(pub events.EventPublisher) *AuthService {
+	if pub != nil {
+		s.publisher = pub
+	}
+	return s
 }
 
 // RegisterTenant mendaftarkan organisasi baru, cabang utama, dan akun Owner.
@@ -168,6 +180,29 @@ func (s *AuthService) RegisterTenant(ctx context.Context, in RegisterTenantInput
 
 	if err := s.repo.CreateTenantWithOwner(ctx, tenant, outlet, owner); err != nil {
 		return nil, err
+	}
+
+	if s.publisher != nil {
+		_ = s.publisher.PublishTenantCreated(ctx, commondto.TenantCreatedPayload{
+			TenantID:         tenant.ID,
+			TenantName:       tenant.Name,
+			TenantSlug:       tenant.Slug,
+			BusinessType:     tenant.BusinessType,
+			SubscriptionPlan: tenant.SubscriptionPlan,
+			DefaultOutletID:  outlet.ID,
+			OwnerUserID:      owner.ID,
+			OwnerEmail:       owner.Email,
+			CreatedAt:        now,
+		})
+		_ = s.publisher.PublishUserRegistered(ctx, commondto.UserRegisteredPayload{
+			UserID:          owner.ID,
+			TenantID:        tenant.ID,
+			DefaultOutletID: outlet.ID,
+			FullName:        owner.FullName,
+			Email:           owner.Email,
+			Role:            string(owner.Role),
+			RegisteredAt:    now,
+		})
 	}
 
 	return &RegisterTenantOutput{
@@ -335,6 +370,19 @@ func (s *AuthService) CreateStaffUser(ctx context.Context, tenantID string, in C
 	if err := s.repo.CreateUser(ctx, staff); err != nil {
 		return nil, err
 	}
+
+	if s.publisher != nil {
+		_ = s.publisher.PublishUserRegistered(ctx, commondto.UserRegisteredPayload{
+			UserID:          staff.ID,
+			TenantID:        staff.TenantID,
+			DefaultOutletID: staff.DefaultOutletID,
+			FullName:        staff.FullName,
+			Email:           staff.Email,
+			Role:            string(staff.Role),
+			RegisteredAt:    now,
+		})
+	}
+
 	return &staff, nil
 }
 

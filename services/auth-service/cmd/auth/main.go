@@ -13,6 +13,7 @@ import (
 	"github.com/Ericko9/OmniFlow/packages/logger"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/config"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/database"
+	"github.com/Ericko9/OmniFlow/services/auth-service/internal/events"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/handler"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/repository"
 	"github.com/Ericko9/OmniFlow/services/auth-service/internal/service"
@@ -38,7 +39,8 @@ func main() {
 
 	repo := repository.NewMemoryAuthRepository()
 	sessions := repository.NewMemorySessionStore()
-	authSvc := service.NewAuthService(cfg, repo, sessions)
+	publisher := events.NewBrokerEventPublisher(cfg.RabbitMQURL)
+	authSvc := service.NewAuthService(cfg, repo, sessions).WithEventPublisher(publisher)
 	authHandler := handler.NewAuthHandler(authSvc)
 
 	mux := http.NewServeMux()
@@ -53,9 +55,11 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		resp := commondto.NewSuccessResponse("auth-service is ready", map[string]string{
-			"service": cfg.ServiceName,
-			"redis":   cfg.RedisAddr,
+		resp := commondto.NewSuccessResponse("auth-service is ready", map[string]any{
+			"service":          cfg.ServiceName,
+			"redis":            cfg.RedisAddr,
+			"exchange":         events.DefaultExchangeName,
+			"events_published": len(publisher.PublishedMessages()),
 		}, r.Header.Get("X-Request-ID"))
 		_ = commondto.WriteJSON(w, http.StatusOK, resp)
 	})
