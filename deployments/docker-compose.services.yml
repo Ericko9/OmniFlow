@@ -1,0 +1,45 @@
+name: omniflow-core-services
+
+services:
+  auth-service:
+    build:
+      context: ..
+      dockerfile: services/auth-service/Dockerfile
+    container_name: omniflow-auth-service
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: auth-service
+      APP_ENV: development
+      AUTH_SERVICE_PORT: "8081"
+      POSTGRES_HOST: omniflow-postgres
+      REDIS_HOST: omniflow-redis
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change_me_in_production_access_secret_key_32b}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change_me_in_production_refresh_secret_key_32b}
+    ports:
+      - "8081:8081"
+    networks:
+      - omniflow-net
+
+  gateway-service:
+    build:
+      context: ..
+      dockerfile: services/gateway-service/Dockerfile
+    container_name: omniflow-gateway-service
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+    environment:
+      SERVICE_NAME: gateway-service
+      APP_ENV: development
+      GATEWAY_PORT: "8080"
+      AUTH_SERVICE_URL: http://auth-service:8081
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change_me_in_production_access_secret_key_32b}
+    ports:
+      - "8080:8080"
+    networks:
+      - omniflow-net
+
+networks:
+  omniflow-net:
+    name: omniflow-net
+    driver: bridge
