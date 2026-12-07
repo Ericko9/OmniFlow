@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: OmniFlow Auth & Multi-Tenant RBAC Service API
+  version: 1.0.0
+  description: >
+    Layanan pusat autentikasi, manajemen organisasi multi-tenant, rotasi sesi Dual-Token JWT
+    (Access Token + Refresh Token satu kali pakai), dan kontrol akses berbasis peran (RBAC)
+    untuk ekosistem OmniFlow POS & ERP.
+  contact:
+    name: OmniFlow Engineering
+servers:
+  - url: http://localhost:8080
+    description: OmniFlow API Gateway
+  - url: http://localhost:8081
+    description: Direct Auth Service (Internal)
+
+tags:
+  - name: Onboarding & Authentication
+    description: Registrasi organisasi/tenant, login, rotasi token, dan pencabutan sesi.
+  - name: Profile & Staff RBAC
+    description: Profil pengguna aktif dan manajemen staf berbasis izin (permission).
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Onboarding & Authentication]
+      summary: Daftarkan Organisasi/Tenant baru beserta Cabang Utama dan akun Owner
+      operationId: registerTenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterTenantRequest'
+      responses:
+        '201':
+          description: Organisasi, Outlet utama, dan akun Owner berhasil dibuat
+        '400':
+          description: Validasi input gagal atau password kurang dari 8 karakter
+        '409':
+          description: Slug organisasi atau alamat email sudah terdaftar
+
+  /api/v1/auth/login:
+    post:
+      tags: [Onboarding & Authentication]
+      summary: Autentikasi pengguna dan terbitkan pasangan Dual-Token JWT
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login berhasil, mengembalikan profil user dan pasangan Access + Refresh Token
+        '401':
+          description: Email atau password tidak sesuai
+        '403':
+          description: Akun pengguna sedang dinonaktifkan
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Onboarding & Authentication]
+      summary: Rotasi Refresh Token satu kali pakai (One-Time Token Rotation)
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Pasangan Access Token dan Refresh Token baru berhasil diterbitkan
+        '401':
+          description: Refresh Token tidak valid, kedaluwarsa, atau sudah pernah dirotasi
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Onboarding & Authentication]
+      summary: Cabut sesi Refresh Token dan masukkan JTI Access Token ke dalam daftar hitam (Blacklist)
+      operationId: logoutUser
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Sesi berhasil dicabut
+
+  /api/v1/auth/profile:
+    get:
+      tags: [Profile & Staff RBAC]
+      summary: Ambil profil pengguna aktif beserta informasi Tenant dan Outlet utama
+      operationId: getProfile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Profil pengguna berhasil dimuat
+        '401':
+          description: Token tidak valid atau telah dicabut
+
+  /api/v1/auth/users:
+    get:
+      tags: [Profile & Staff RBAC]
+      summary: Daftar seluruh akun staf dalam satu Tenant (Memerlukan izin `users:read`)
+      operationId: listTenantUsers
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Daftar staf berhasil dimuat
+        '403':
+          description: Role tidak memiliki izin `users:read`
+    post:
+      tags: [Profile & Staff RBAC]
+      summary: Tambah akun staf baru ke dalam Tenant aktif (Memerlukan izin `users:write`)
+      operationId: createStaffUser
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStaffRequest'
+      responses:
+        '201':
+          description: Akun staf berhasil dibuat dan event `user.registered` dipublikasikan ke RabbitMQ
+        '403':
+          description: Role tidak memiliki izin `users:write`
+        '409':
+          description: Email staf sudah terdaftar
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    RegisterTenantRequest:
+      type: object
+      required: [tenant_name, owner_full_name, owner_email, owner_password]
+      properties:
+        tenant_name:
+          type: string
+          example: Kopi Nusantara Group
+        tenant_slug:
+          type: string
+          example: kopi-nusantara
+        business_type:
+          type: string
+          example: FNB
+        outlet_name:
+          type: string
+          example: Kopi Nusantara - Sudirman
+        outlet_address:
+          type: string
+          example: Jl. Jend. Sudirman Kav. 52, Jakarta Selatan
+        owner_full_name:
+          type: string
+          example: Budi Santoso
+        owner_email:
+          type: string
+          format: email
+          example: budi@kopinusantara.id
+        owner_password:
+          type: string
+          minLength: 8
+          example: RahasiaKuat123!
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: budi@kopinusantara.id
+        password:
+          type: string
+          example: RahasiaKuat123!
+
+    RefreshTokenRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    CreateStaffRequest:
+      type: object
+      required: [full_name, email, password, role]
+      properties:
+        full_name:
+          type: string
+          example: Andi Kasir
+        email:
+          type: string
+          format: email
+          example: andi@kopinusantara.id
+        password:
+          type: string
+          minLength: 8
+          example: KasirHebat123!
+        role:
+          type: string
+          enum: [OWNER, MANAGER, CASHIER, WAREHOUSE]
+          example: CASHIER
+        default_outlet_id:
+          type: string
+          example: out-8f12a3b4c5d6e7f8

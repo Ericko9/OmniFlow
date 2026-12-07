@@ -25,8 +25,10 @@ func NewAuthHandler(svc *service.AuthService) *AuthHandler {
 	return &AuthHandler{svc: svc}
 }
 
-// RegisterRoutes mendaftarkan route autentikasi dan manajemen staf RBAC ke http.ServeMux.
+// RegisterRoutes mendaftarkan route autentikasi, manajemen staf RBAC, dan dokumentasi OpenAPI ke http.ServeMux.
 func (h *AuthHandler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/auth/openapi.yaml", h.HandleOpenAPISpec)
+	mux.HandleFunc("GET /api/v1/auth/docs", h.HandleSwaggerUI)
 	mux.HandleFunc("POST /api/v1/auth/register", h.HandleRegisterTenant)
 	mux.HandleFunc("POST /api/v1/auth/login", h.HandleLogin)
 	mux.HandleFunc("POST /api/v1/auth/refresh", h.HandleRefreshToken)
