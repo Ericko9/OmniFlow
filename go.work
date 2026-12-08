@@ -5,4 +5,5 @@ use (
 	./packages/logger
 	./services/auth-service
 	./services/gateway-service
+	./services/inventory-service
 )
