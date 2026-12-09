@@ -12,6 +12,9 @@ import (
 	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
 	"github.com/Ericko9/OmniFlow/packages/logger"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/config"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/handler"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/repository"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/service"
 )
 
 func main() {
@@ -24,7 +27,12 @@ func main() {
 		Format:      "json",
 	})
 
+	repo := repository.NewMemoryInventoryRepository()
+	invSvc := service.NewInventoryService(cfg, repo)
+	invHandler := handler.NewInventoryHandler(invSvc)
+
 	mux := http.NewServeMux()
+	invHandler.RegisterRoutes(mux)
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		resp := commondto.NewSuccessResponse("inventory-service is healthy", map[string]any{
