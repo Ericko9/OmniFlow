@@ -12,6 +12,7 @@ import (
 
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/config"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/domain"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/lock"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/repository"
 )
 
@@ -53,18 +54,28 @@ type UpdateProductInput struct {
 	IsActive     *bool   `json:"is_active,omitempty"`
 }
 
-// InventoryService mengelola logika bisnis katalog, mutasi stok, dan transfer antar outlet.
+// InventoryService mengelola logika bisnis katalog, mutasi stok, reservasi konkurensi, dan transfer antar outlet.
 type InventoryService struct {
-	cfg  config.Config
-	repo *repository.MemoryInventoryRepository
+	cfg    config.Config
+	repo   *repository.MemoryInventoryRepository
+	locker lock.DistributedLocker
 }
 
-// NewInventoryService membuat instance InventoryService baru.
+// NewInventoryService membuat instance InventoryService baru dengan RedlockManager default.
 func NewInventoryService(cfg config.Config, repo *repository.MemoryInventoryRepository) *InventoryService {
 	return &InventoryService{
-		cfg:  cfg,
-		repo: repo,
+		cfg:    cfg,
+		repo:   repo,
+		locker: lock.NewRedlockManager(),
 	}
+}
+
+// WithLockManager menyuntikkan custom DistributedLocker untuk keperluan klaster atau pengujian.
+func (s *InventoryService) WithLockManager(locker lock.DistributedLocker) *InventoryService {
+	if locker != nil {
+		s.locker = locker
+	}
+	return s
 }
 
 // CreateCategory menambahkan kategori produk baru untuk tenant aktif.
