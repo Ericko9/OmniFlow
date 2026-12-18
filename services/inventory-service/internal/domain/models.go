@@ -25,6 +25,35 @@ const (
 	TransferStatusCancelled StockTransferStatus = "CANCELLED"
 )
 
+// ReservationStatus mendefinisikan status penguncian stok sementara untuk transaksi POS (SAGA Pattern).
+type ReservationStatus string
+
+const (
+	ReservationStatusReserved  ReservationStatus = "RESERVED"
+	ReservationStatusCommitted ReservationStatus = "COMMITTED"
+	ReservationStatusReleased  ReservationStatus = "RELEASED"
+)
+
+// StockReservationItem merepresentasikan rincian item produk yang dikunci saat checkout.
+type StockReservationItem struct {
+	ProductID string `json:"product_id"`
+	SKU       string `json:"sku"`
+	Quantity  int    `json:"quantity"`
+}
+
+// StockReservation merepresentasikan penguncian stok sementara selama pembayaran sedang diproses.
+type StockReservation struct {
+	ID          string                 `json:"id"`
+	OrderID     string                 `json:"order_id"`
+	TenantID    string                 `json:"tenant_id"`
+	OutletID    string                 `json:"outlet_id"`
+	Status      ReservationStatus      `json:"status"`
+	Items       []StockReservationItem `json:"items"`
+	ExpiresAt   time.Time              `json:"expires_at"`
+	CreatedAt   time.Time              `json:"created_at"`
+	UpdatedAt   time.Time              `json:"updated_at"`
+}
+
 // Category merepresentasikan kategori pengelompokan produk per tenant.
 type Category struct {
 	ID          string    `json:"id"`

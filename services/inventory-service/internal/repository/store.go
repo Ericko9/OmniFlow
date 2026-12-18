@@ -15,8 +15,10 @@ var (
 	ErrDuplicateCategory = errors.New("category slug already exists for this tenant")
 	ErrProductNotFound   = errors.New("product not found")
 	ErrDuplicateSKU      = errors.New("product SKU already exists for this tenant")
-	ErrInsufficientStock = errors.New("insufficient available stock in outlet")
-	ErrTransferNotFound  = errors.New("stock transfer document not found")
+	ErrInsufficientStock    = errors.New("insufficient available stock in outlet")
+	ErrTransferNotFound     = errors.New("stock transfer document not found")
+	ErrReservationNotFound  = errors.New("stock reservation not found")
+	ErrDuplicateReservation = errors.New("stock reservation for this order already exists")
 )
 
 // InventoryRepository mendefinisikan operasi penyimpanan katalog dan inventaris.
@@ -34,22 +36,26 @@ type InventoryRepository interface {
 
 // MemoryInventoryRepository mengimplementasikan InventoryRepository di memori dengan RWMutex.
 type MemoryInventoryRepository struct {
-	mu         sync.RWMutex
-	categories map[string]domain.Category
-	products   map[string]domain.Product
-	stocks     map[string]domain.OutletStock // key: tenantID + ":" + outletID + ":" + productID
-	movements  []domain.StockMovement
-	transfers  map[string]domain.StockTransfer
+	mu                sync.RWMutex
+	categories        map[string]domain.Category
+	products          map[string]domain.Product
+	stocks            map[string]domain.OutletStock // key: tenantID + ":" + outletID + ":" + productID
+	movements         []domain.StockMovement
+	transfers         map[string]domain.StockTransfer
+	reservations      map[string]domain.StockReservation
+	orderReservations map[string]string
 }
 
 // NewMemoryInventoryRepository membuat instance baru penyimpanan inventaris.
 func NewMemoryInventoryRepository() *MemoryInventoryRepository {
 	return &MemoryInventoryRepository{
-		categories: make(map[string]domain.Category),
-		products:   make(map[string]domain.Product),
-		stocks:     make(map[string]domain.OutletStock),
-		movements:  make([]domain.StockMovement, 0, 64),
-		transfers:  make(map[string]domain.StockTransfer),
+		categories:        make(map[string]domain.Category),
+		products:          make(map[string]domain.Product),
+		stocks:            make(map[string]domain.OutletStock),
+		movements:         make([]domain.StockMovement, 0, 64),
+		transfers:         make(map[string]domain.StockTransfer),
+		reservations:      make(map[string]domain.StockReservation),
+		orderReservations: make(map[string]string),
 	}
 }
 
