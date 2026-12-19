@@ -12,6 +12,7 @@ import (
 	commondto "github.com/Ericko9/OmniFlow/packages/common-dto"
 	"github.com/Ericko9/OmniFlow/packages/logger"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/config"
+	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/events"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/handler"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/repository"
 	"github.com/Ericko9/OmniFlow/services/inventory-service/internal/service"
@@ -29,6 +30,7 @@ func main() {
 
 	repo := repository.NewMemoryInventoryRepository()
 	invSvc := service.NewInventoryService(cfg, repo)
+	sagaCoordinator := events.NewSagaEventCoordinator(invSvc)
 	invHandler := handler.NewInventoryHandler(invSvc)
 
 	mux := http.NewServeMux()
@@ -46,6 +48,8 @@ func main() {
 		resp := commondto.NewSuccessResponse("inventory-service is ready", map[string]any{
 			"service":             cfg.ServiceName,
 			"redis":               cfg.RedisAddr,
+			"saga_queue":          events.QueueName,
+			"saga_events_emitted": len(sagaCoordinator.PublishedEvents()),
 			"low_stock_threshold": cfg.DefaultLowStockThreshold,
 		}, r.Header.Get("X-Request-ID"))
 		_ = commondto.WriteJSON(w, http.StatusOK, resp)
