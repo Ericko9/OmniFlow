@@ -76,6 +76,21 @@ type StockReservedPayload struct {
 	ReservationID string `json:"reservation_id"`
 }
 
+// StockReservationFailedPayload dikirim oleh inventory-service jika stok tidak mencukupi saat checkout.
+type StockReservationFailedPayload struct {
+	OrderID  string `json:"order_id"`
+	OutletID string `json:"outlet_id"`
+	Reason   string `json:"reason"`
+}
+
+// OrderCancelledPayload dikirim oleh order-service atau payment-service saat order dibatalkan (Compensating SAGA).
+type OrderCancelledPayload struct {
+	OrderID     string    `json:"order_id"`
+	OutletID    string    `json:"outlet_id"`
+	Reason      string    `json:"reason"`
+	CancelledAt time.Time `json:"cancelled_at"`
+}
+
 // PaymentCompletedPayload dikirim oleh payment-service saat pembayaran terverifikasi.
 type PaymentCompletedPayload struct {
 	OrderID            string    `json:"order_id"`
