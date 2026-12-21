@@ -1,0 +1,202 @@
+openapi: 3.0.3
+info:
+  title: OmniFlow Inventory, Multi-Outlet Warehouse & SAGA Stock Reservation API
+  version: 1.0.0
+  description: >
+    Layanan katalog produk master (SKU & Barcode), posisi stok multi-cabang (Multi-Outlet Inventory),
+    mutasi gudang (Stock In & Stock Opname Adjustment), pengiriman barang antar cabang (Draft,
+    In-Transit, Received), serta penguncian stok atomik berbasis Distributed Lock (Redlock) untuk
+    transaksi terdistribusi SAGA POS.
+servers:
+  - url: http://localhost:8080
+    description: OmniFlow API Gateway
+  - url: http://localhost:8082
+    description: Direct Inventory Service
+
+tags:
+  - name: Master Catalog
+    description: Kategori dan Produk Master (SKU & Barcode).
+  - name: Multi-Outlet Stock & Ledger
+    description: Posisi stok per cabang, Stock In (PO), Stock Adjustment, dan peringatan stok menipis.
+  - name: Inter-Outlet Stock Transfer
+    description: Pengiriman stok antar cabang (Draft -> In-Transit -> Received).
+  - name: Atomic SAGA Stock Reservation
+    description: Penguncian stok sementara berbasis Redlock saat proses checkout POS.
+
+paths:
+  /api/v1/inventory/categories:
+    get:
+      tags: [Master Catalog]
+      summary: Daftar seluruh kategori produk milik tenant aktif
+      responses:
+        '200':
+          description: Daftar kategori berhasil dimuat
+    post:
+      tags: [Master Catalog]
+      summary: Buat kategori produk baru
+      responses:
+        '201':
+          description: Kategori berhasil dibuat
+
+  /api/v1/inventory/products:
+    get:
+      tags: [Master Catalog]
+      summary: Daftar produk master atau cari produk berdasarkan SKU / Barcode (`?code=`)
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+          description: Cari produk spesifik berdasarkan SKU atau scan Barcode kasir
+        - in: query
+          name: category_id
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Daftar atau detail produk berhasil dimuat
+    post:
+      tags: [Master Catalog]
+      summary: Tambah produk master baru beserta SKU dan Barcode
+      responses:
+        '201':
+          description: Produk berhasil ditambahkan
+
+  /api/v1/inventory/products/{id}:
+    put:
+      tags: [Master Catalog]
+      summary: Perbarui harga, gambar, barcode, atau status aktif produk master
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Produk berhasil diperbarui
+
+  /api/v1/inventory/stocks:
+    get:
+      tags: [Multi-Outlet Stock & Ledger]
+      summary: Lihat posisi stok (`on_hand`, `reserved`, `available`) per cabang
+      parameters:
+        - in: query
+          name: outlet_id
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Posisi stok berhasil dimuat
+
+  /api/v1/inventory/stocks/in:
+    post:
+      tags: [Multi-Outlet Stock & Ledger]
+      summary: Catat penerimaan stok masuk baru (`STOCK_IN` / Purchase Order)
+      responses:
+        '201':
+          description: Stok masuk dan buku besar mutasi berhasil dicatat
+
+  /api/v1/inventory/stocks/adjust:
+    post:
+      tags: [Multi-Outlet Stock & Ledger]
+      summary: Catat penyesuaian stok opname (`ADJUSTMENT`) positif atau negatif
+      responses:
+        '200':
+          description: Penyesuaian stok berhasil dicatat
+
+  /api/v1/inventory/stocks/movements:
+    get:
+      tags: [Multi-Outlet Stock & Ledger]
+      summary: Lihat riwayat buku besar mutasi stok (audit trail)
+      responses:
+        '200':
+          description: Buku besar mutasi berhasil dimuat
+
+  /api/v1/inventory/stocks/alerts:
+    get:
+      tags: [Multi-Outlet Stock & Ledger]
+      summary: Peringatan produk dengan stok di bawah ambang batas (`LOW_STOCK` / `OUT_OF_STOCK`)
+      responses:
+        '200':
+          description: Daftar peringatan stok menipis berhasil dimuat
+
+  /api/v1/inventory/transfers:
+    get:
+      tags: [Inter-Outlet Stock Transfer]
+      summary: Daftar dokumen pengiriman stok antar cabang
+      responses:
+        '200':
+          description: Daftar transfer berhasil dimuat
+    post:
+      tags: [Inter-Outlet Stock Transfer]
+      summary: Buat dokumen pengiriman stok antar cabang berstatus `DRAFT`
+      responses:
+        '201':
+          description: Dokumen transfer berhasil dibuat
+
+  /api/v1/inventory/transfers/{id}/dispatch:
+    post:
+      tags: [Inter-Outlet Stock Transfer]
+      summary: Kirim stok dari cabang asal (`DRAFT` -> `IN_TRANSIT`) dan potong stok asal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Stok berhasil dikirim dari cabang asal
+
+  /api/v1/inventory/transfers/{id}/receive:
+    post:
+      tags: [Inter-Outlet Stock Transfer]
+      summary: Terima stok di cabang tujuan (`IN_TRANSIT` -> `RECEIVED`) dan tambah stok tujuan
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Stok berhasil diterima di cabang tujuan
+
+  /api/v1/inventory/reservations:
+    post:
+      tags: [Atomic SAGA Stock Reservation]
+      summary: Kunci stok sementara (`RESERVED`) secara atomik menggunakan Distributed Lock
+      responses:
+        '201':
+          description: Stok berhasil dikunci sementara untuk order POS
+        '409':
+          description: Stok tersedia tidak mencukupi
+
+  /api/v1/inventory/reservations/{id}/commit:
+    post:
+      tags: [Atomic SAGA Stock Reservation]
+      summary: Finalisasi pemotongan stok (`COMMITTED`) setelah pembayaran berhasil
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reservasi berhasil difinalisasi
+
+  /api/v1/inventory/reservations/{id}/release:
+    post:
+      tags: [Atomic SAGA Stock Reservation]
+      summary: Lepaskan kembali stok yang dikunci (`RELEASED`) akibat pembatalan order
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reservasi stok berhasil dilepaskan kembali
