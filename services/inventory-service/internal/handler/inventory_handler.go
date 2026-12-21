@@ -22,8 +22,10 @@ func NewInventoryHandler(svc *service.InventoryService) *InventoryHandler {
 	return &InventoryHandler{svc: svc}
 }
 
-// RegisterRoutes mendaftarkan route katalog produk dan stok multi-outlet ke http.ServeMux.
+// RegisterRoutes mendaftarkan route katalog produk, stok multi-outlet, reservasi SAGA, dan OpenAPI ke http.ServeMux.
 func (h *InventoryHandler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/inventory/openapi.yaml", h.HandleOpenAPISpec)
+	mux.HandleFunc("GET /api/v1/inventory/docs", h.HandleSwaggerUI)
 	mux.HandleFunc("POST /api/v1/inventory/categories", h.HandleCreateCategory)
 	mux.HandleFunc("GET /api/v1/inventory/categories", h.HandleListCategories)
 	mux.HandleFunc("POST /api/v1/inventory/products", h.HandleCreateProduct)
