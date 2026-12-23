@@ -113,15 +113,17 @@ func VerifyHS256Token(tokenStr, secret string, now time.Time) (*JWTClaims, error
 
 // DefaultPublicPaths adalah daftar endpoint publik yang tidak memerlukan Bearer JWT di Gateway.
 var DefaultPublicPaths = map[string]bool{
-	"/healthz":                  true,
-	"/readyz":                   true,
-	"/api/v1/auth/login":        true,
-	"/api/v1/auth/register":     true,
-	"/api/v1/auth/refresh":      true,
-	"/api/v1/auth/openapi.yaml": true,
-	"/api/v1/auth/docs":         true,
-	"/api/v1/payments/webhook":  true,
-	"/api/v1/payments/webhook/": true,
+	"/healthz":                       true,
+	"/readyz":                        true,
+	"/api/v1/auth/login":             true,
+	"/api/v1/auth/register":          true,
+	"/api/v1/auth/refresh":           true,
+	"/api/v1/auth/openapi.yaml":      true,
+	"/api/v1/auth/docs":              true,
+	"/api/v1/inventory/openapi.yaml": true,
+	"/api/v1/inventory/docs":         true,
+	"/api/v1/payments/webhook":       true,
+	"/api/v1/payments/webhook/":      true,
 }
 
 // JWTPreAuth memvalidasi Bearer JWT di level API Gateway dan menyuntikkan header identitas
